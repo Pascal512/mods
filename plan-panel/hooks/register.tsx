@@ -1,21 +1,24 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { PlanSnapshot, SourcePlan } from '../types'
+import type { Activite, ListeProps, PlanSnapshot, SourcePlan } from '../types'
 import {
   analyserPlan,
   barre,
   estUnPlan,
   nomCourt,
-  phaseEnCours,
   pourcentage,
   tronquer,
+  trouverActivite,
 } from './plan'
 
 const PANE = 'plan-panel'
 const TITRE = 'Plan en cours'
 const INTERVALLE_MS = 3000
 const FICHIERS_PAR_DEFAUT = ['PLAN_DEVELOPPEMENT.md', 'PLAN.md', 'plan.md', 'TODO.md', 'docs/PLAN.md']
+/** Un texte plus long (contenu d'un fichier écrit en entier) ne désigne pas une tâche précise. */
+const LONGUEUR_MAX_INDICE = 800
+const LIGNES_ENTETE = 6
 const OUTILS_ECRITURE = ['Write', 'Edit', 'MultiEdit'] as const
 
 // Changer le tag quand la forme change : l'ancienne valeur est alors écartée.
@@ -27,7 +30,12 @@ const source = atom(
 const snapshot = atom(
   { plugin: 'plan-panel', key: 'snapshot' } as const,
   null as PlanSnapshot | null,
-  { shape: 'snapshot-2' },
+  { shape: 'snapshot-3' },
+)
+const activite = atom(
+  { plugin: 'plan-panel', key: 'activite' } as const,
+  null as Activite | null,
+  { shape: 'activite-1' },
 )
 
 function aPlusieursCases(texte: string): boolean {
@@ -65,6 +73,22 @@ async function rafraichir($: EngineInterface) {
   )
 }
 
+/** Retient la phase ou la tâche dont parle ce texte, pour y faire tourner le loader. */
+async function noterActivite($: EngineInterface, texte: string): Promise<void> {
+  const etat = await read($, snapshot)
+  if (!etat || etat.phases.length === 0) return
+  const trouvee = trouverActivite(etat.phases, texte)
+  if (trouvee) await update($, activite, () => trouvee)
+}
+
+/** Les champs texte courts d'un appel d'outil (commande, chemin, description, texte remplacé). */
+function indicesDeLAppel(e: object): string {
+  return Object.entries(e)
+    .filter(([cle, v]) => cle !== 'tool_use_id' && typeof v === 'string' && v.length <= LONGUEUR_MAX_INDICE)
+    .map(([, v]) => v as string)
+    .join('\n')
+}
+
 async function estEpingle($: EngineInterface): Promise<boolean> {
   const courante = await read($, source)
   return courante?.type === 'fichier' && courante.epingle
@@ -88,6 +112,7 @@ export const register: Register = on => {
       description: "Panneau du plan en cours (/plan-panel [fichier.md | auto])",
     })
     $.clock.every(INTERVALLE_MS, () => rafraichir($))
+    await update($, activite, () => null)
 
     return next(e)
   })
@@ -107,9 +132,20 @@ export const register: Register = on => {
     }
 
     await rafraichir($)
-    await $.ui.open({ id: PANE, title: TITRE })
+    await $.ui.open({ id: PANE, title: TITRE, focus: true })
 
     return { text: 'Panneau du plan ouvert.' }
+  })
+
+  // Ce que Claude touche (outil appelé, message de l'utilisateur) désigne la phase ou la tâche en cours.
+  on('tool.call', async ($, e, next) => {
+    await noterActivite($, indicesDeLAppel(e))
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    await noterActivite($, e.text)
+    return next(e)
   })
 
   // Un fichier .md contenant des cases à cocher, écrit pendant la session, devient le plan.
@@ -132,6 +168,7 @@ export const register: Register = on => {
 
   // Une liste de cases à cocher dans la réponse de l'assistant devient le plan.
   on('turn.complete', async ($, e, next) => {
+    await update($, activite, () => null)
     const reponse = (e as unknown as { answer?: string }).answer ?? ''
     if (aPlusieursCases(reponse) && !(await estEpingle($))) {
       await update($, source, () => ({ type: 'message', texte: reponse }))
@@ -142,9 +179,11 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Client } = $.ui.resolve(e)
     const etat = await read($, snapshot)
+    const courante = await read($, activite)
     const largeur = Math.max(20, e.props?.bodyColumns ?? 40)
+    const lignes = Math.max(10, (e.props?.scroll?.bodyRows ?? e.viewport?.rows ?? 30) - LIGNES_ENTETE)
 
     if (!etat) {
       return (
@@ -159,7 +198,7 @@ export const register: Register = on => {
 
     const fait = etat.phases.reduce((n, p) => n + p.fait, 0)
     const total = etat.phases.reduce((n, p) => n + p.total, 0)
-    const courante = phaseEnCours(etat.phases)
+    const donnees: ListeProps = { phases: etat.phases, activite: courante, lignes }
 
     return (
       <Box flexDirection="column">
@@ -172,28 +211,7 @@ export const register: Register = on => {
           {fait} / {total} tâches
         </Text>
         <Text> </Text>
-        {etat.phases.map(p => {
-          const terminee = p.fait === p.total
-          const marque = terminee ? '✔' : p === courante ? '▶' : '○'
-          const nom = tronquer(p.titre, largeur - 16)
-          return (
-            <Text color={terminee ? 'green' : p === courante ? 'yellow' : undefined} dimColor={!terminee && p !== courante}>
-              {marque} {barre(p.fait, p.total, 6)} {p.fait}/{p.total} {nom}
-            </Text>
-          )
-        })}
-        {courante && (
-          <Box flexDirection="column">
-            <Text> </Text>
-            <Text bold>À faire : {tronquer(courante.titre, largeur - 10)}</Text>
-            {courante.restantes.slice(0, 8).map(t => (
-              <Text>○ {tronquer(t, largeur - 3)}</Text>
-            ))}
-            {courante.restantes.length > 8 && (
-              <Text dimColor>… et {courante.restantes.length - 8} autres</Text>
-            )}
-          </Box>
-        )}
+        <Client key="plan" module="./liste.tsx" props={donnees} width="100%" height={lignes} autoFocus />
       </Box>
     )
   })
