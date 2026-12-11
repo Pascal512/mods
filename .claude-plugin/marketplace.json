@@ -1,0 +1,11 @@
+{
+  "name": "pascal512-mods",
+  "owner": { "name": "Pascal512" },
+  "plugins": [
+    {
+      "name": "plan-panel",
+      "source": "./plan-panel",
+      "description": "Panneau latéral dynamique qui affiche l'avancement d'un plan en cases à cocher."
+    }
+  ]
+}
