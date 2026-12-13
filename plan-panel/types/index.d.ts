@@ -1,45 +1,45 @@
 export type Phase = {
-  titre: string
-  jours: string
-  fait: number
+  title: string
+  days: string
+  done: number
   total: number
-  /** Tâches pas encore cochées, dans l'ordre du plan. */
-  restantes: string[]
-  /** Tâches cochées, dans l'ordre du plan. */
-  terminees: string[]
+  /** Tasks not ticked yet, in plan order. */
+  remaining: string[]
+  /** Ticked tasks, in plan order. */
+  completed: string[]
 }
 
-/** D'où vient le plan affiché. `epingle` : choisi à la main, jamais remplacé tout seul. */
-export type SourcePlan =
-  | { type: 'fichier'; chemin: string; epingle: boolean }
-  | { type: 'message'; texte: string }
+/** Where the displayed plan comes from. `pinned`: chosen by hand, never replaced automatically. */
+export type PlanSource =
+  | { type: 'file'; path: string; pinned: boolean }
+  | { type: 'message'; text: string }
 
 export type PlanSnapshot = {
   phases: Phase[]
-  origine: string
-  erreur?: string
+  origin: string
+  error?: string
 }
 
-/** Ce sur quoi Claude travaille en ce moment : la phase et/ou la tâche (texte exact du plan). */
-export type Activite = {
+/** What Claude is working on right now: the phase and/or the task (exact text of the plan). */
+export type Activity = {
   phase: string | null
-  tache: string | null
+  task: string | null
 }
 
-/** Données passées au composant de listes (hooks/liste.tsx). */
-export type ListeProps = {
+/** Data passed to the list component (hooks/list.tsx). */
+export type ListProps = {
   phases: Phase[]
-  activite: Activite | null
-  /** Hauteur de la zone en lignes, pour le premier dessin. */
-  lignes: number
+  activity: Activity | null
+  /** Height of the area in rows, for the first draw. */
+  rows: number
 }
 
 declare module 'claude-code' {
   interface PluginState {
     'plan-panel': {
-      source: Shaped<SourcePlan | null>
+      source: Shaped<PlanSource | null>
       snapshot: Shaped<PlanSnapshot | null>
-      activite: Shaped<Activite | null>
+      activity: Shaped<Activity | null>
     }
   }
 }

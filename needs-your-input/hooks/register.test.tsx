@@ -27,3 +27,12 @@ test('a reply without the marker is left to the engine', async ($, on) => {
   expect(seen).toEqual(['Nothing to report.'])
   await ui.unmount()
 })
+
+test('the English "Your turn" marker is highlighted too', async $ => {
+  const ui = await $.ui.mount(message('Done.\n\n**🟡 Your turn**\n1. Confirm the role.'))
+  const texts = await ui.findAll({ type: 'Text' })
+  const colors = texts.map(t => (t.props as { color?: string }).color)
+
+  expect(colors.includes('#FFD700')).toBe(true)
+  await ui.unmount()
+})

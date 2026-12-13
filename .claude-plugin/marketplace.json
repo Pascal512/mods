@@ -7,7 +7,7 @@
     {
       "name": "plan-panel",
       "source": "./plan-panel",
-      "description": "Panneau latéral dynamique qui affiche l'avancement d'un plan en cases à cocher."
+      "description": "Live side panel showing the progress of a checkbox plan."
     },
     {
       "name": "needs-your-input",

@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
-// The section starts at the "🟡 À vous" (French for "your turn") line, plain, bold or heading, and runs to the end of the block.
-const MARKER = /^[ \t]*(?:#{1,4}[ \t]*)?(?:\*\*)?[ \t]*🟡[ \t]*À vous.*$/m
+// The section starts at the "🟡 Your turn" or "🟡 À vous" line (plain, bold or heading) and runs to the end of the block.
+const MARKER = /^[ \t]*(?:#{1,4}[ \t]*)?(?:\*\*)?[ \t]*🟡[ \t]*(?:Your turn|À vous).*$/m
 const CODE_BLOCK = /(^```[\s\S]*?^```[ \t]*$)/m
 const YELLOW = '#FFD700'
 // Theme accent, close to the colour of inline code in replies.

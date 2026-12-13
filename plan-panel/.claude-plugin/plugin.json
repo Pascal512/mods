@@ -1,6 +1,6 @@
 {
   "name": "plan-panel",
-  "version": "0.1.0",
-  "description": "Panneau latéral qui affiche en continu l'avancement d'un plan en cases à cocher",
+  "version": "0.2.0",
+  "description": "Side panel that keeps showing the progress of a checkbox plan",
   "types": "./types/index.d.ts"
 }

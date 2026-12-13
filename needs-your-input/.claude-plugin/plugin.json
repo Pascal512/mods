@@ -1,1 +1,1 @@
-{ "name": "needs-your-input", "version": "0.1.0", "description": "Shows in yellow the section of a reply that waits for you (marked \"🟡 À vous\")." }
+{ "name": "needs-your-input", "version": "0.2.0", "description": "Shows in yellow the section of a reply that waits for you (marked \"🟡 Your turn\" or \"🟡 À vous\")." }

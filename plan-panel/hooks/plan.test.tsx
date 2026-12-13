@@ -2,18 +2,18 @@ import { expect, test } from 'claude-code/testing'
 
 const PLAN = [
   '# Plan',
-  '## Phase 0. Cadrage (J1 à J2)',
-  '- [x] Cahier des charges',
-  '- [x] Présentation',
-  '## Phase 1. Mise en place (J1 à J2)',
-  '- [x] Dossiers',
-  '- [ ] (M) Tests frontend',
+  '## Phase 0. Scoping (J1 to J2)',
+  '- [x] Specifications',
+  '- [x] Presentation',
+  '## Phase 1. Setup (J1 to J2)',
+  '- [x] Folders',
+  '- [ ] (M) Frontend tests',
   '- [ ] Git',
-  '## Hors périmètre (reporté)',
-  '- Mode hors ligne',
+  '## Out of scope (postponed)',
+  '- Offline mode',
 ].join('\n')
 
-const SANS_TACHE = '# Notes\nRien à cocher ici.'
+const NO_TASK = '# Notes\nNothing to tick here.'
 
 const PANE = {
   plugin: 'plan-panel',
@@ -29,7 +29,7 @@ const PANE = {
   },
 } as const
 
-function moteur(on: any, contenu: string | Error) {
+function engine(on: any, content: string | Error) {
   on('command.register', () => ({ value: { command: 'plan-panel' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
@@ -38,456 +38,455 @@ function moteur(on: any, contenu: string | Error) {
   on('clock.every', () => ({ value: {} }))
   on('prompt.submit', () => ({ text: '' }))
   on('fs.read', () => {
-    if (contenu instanceof Error) throw contenu
-    return { value: contenu }
+    if (content instanceof Error) throw content
+    return { value: content }
   })
   on('fs.stat', () => {
-    if (contenu instanceof Error) throw contenu
+    if (content instanceof Error) throw content
     return { value: { size: 1, version: 1 } }
   })
 }
 
-async function afficher($: any) {
+async function mount($: any) {
   return $.ui.mount({ ...PANE, surface: 'terminal' })
 }
 
-test('sans plan détecté, le panneau explique comment en charger un', async ($, on) => {
-  moteur(on, new Error('ENOENT'))
+test('with no plan detected, the panel explains how to load one', async ($, on) => {
+  engine(on, new Error('ENOENT'))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /Aucun plan/ })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /No plan/ })).toBeTruthy()
   await ui.unmount()
 })
 
-test('/plan-panel avec un chemin charge ce fichier et affiche l’avancement', async ($, on) => {
-  moteur(on, PLAN)
+test('/plan-panel with a path loads that file and shows the progress', async ($, on) => {
+  engine(on, PLAN)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  await $.command.run({ command: 'plan-panel', args: '/projet/plan.md' })
+  await $.command.run({ command: 'plan-panel', args: '/project/plan.md' })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tâches/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Tests frontend/, in: 'plan' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Mode hors ligne/, in: 'plan' })).toBeFalsy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tasks/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Frontend tests/, in: 'plan' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Offline mode/, in: 'plan' })).toBeFalsy()
   await ui.unmount()
 })
 
-test('/plan-panel avec un fichier illisible le signale', async ($, on) => {
-  moteur(on, new Error('ENOENT'))
+test('/plan-panel with an unreadable file says so', async ($, on) => {
+  engine(on, new Error('ENOENT'))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  const retour = await $.command.run({ command: 'plan-panel', args: '/absent.md' })
+  const answer = await $.command.run({ command: 'plan-panel', args: '/missing.md' })
 
-  expect(retour.text).toMatch(/illisible|introuvable/i)
+  expect(answer.text).toMatch(/unreadable|not found/i)
 })
 
-test('un fichier .md écrit pendant la session devient le plan courant', async ($, on) => {
-  moteur(on, PLAN)
+test('a .md file written during the session becomes the current plan', async ($, on) => {
+  engine(on, PLAN)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  await $.tool.call({ tool: 'Write', file_path: '/projet/PLAN.md', content: PLAN })
+  await $.tool.call({ tool: 'Write', file_path: '/project/PLAN.md', content: PLAN })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tâches/ })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tasks/ })).toBeTruthy()
   await ui.unmount()
 })
 
-test('un fichier .md sans cases à cocher est ignoré', async ($, on) => {
-  moteur(on, SANS_TACHE)
+test('a .md file without checkboxes is ignored', async ($, on) => {
+  engine(on, NO_TASK)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  await $.tool.call({ tool: 'Write', file_path: '/projet/notes.md', content: SANS_TACHE })
+  await $.tool.call({ tool: 'Write', file_path: '/project/notes.md', content: NO_TASK })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /Aucun plan/ })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /No plan/ })).toBeTruthy()
   await ui.unmount()
 })
 
-test('une liste de tâches dans la réponse de l’assistant devient le plan courant', async ($, on) => {
-  moteur(on, new Error('ENOENT'))
+test("a task list in the assistant's reply becomes the current plan", async ($, on) => {
+  engine(on, new Error('ENOENT'))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   await $.turn.complete({
-    answer: '## Étapes\n- [x] Écrire les tests\n- [ ] Écrire le code\n- [ ] Vérifier',
+    answer: '## Steps\n- [x] Write the tests\n- [ ] Write the code\n- [ ] Check',
   })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /1 \/ 3 tâches/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Écrire le code/, in: 'plan' })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /1 \/ 3 tasks/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Write the code/, in: 'plan' })).toBeTruthy()
   await ui.unmount()
 })
 
-test('un plan épinglé n’est pas remplacé par un autre détecté ensuite', async ($, on) => {
-  moteur(on, PLAN)
+test('a pinned plan is not replaced by another one detected later', async ($, on) => {
+  engine(on, PLAN)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'plan-panel', args: '/projet/plan.md' })
+  await $.command.run({ command: 'plan-panel', args: '/project/plan.md' })
 
-  await $.turn.complete({ answer: '## Autre\n- [ ] A\n- [ ] B\n- [ ] C' })
+  await $.turn.complete({ answer: '## Other\n- [ ] A\n- [ ] B\n- [ ] C' })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tâches/ })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /3 \/ 5 tasks/ })).toBeTruthy()
   await ui.unmount()
 })
 
-test('/plan-panel auto retire l’épingle', async ($, on) => {
-  moteur(on, PLAN)
+test('/plan-panel auto removes the pin', async ($, on) => {
+  engine(on, PLAN)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'plan-panel', args: '/projet/plan.md' })
+  await $.command.run({ command: 'plan-panel', args: '/project/plan.md' })
   await $.command.run({ command: 'plan-panel', args: 'auto' })
 
-  await $.turn.complete({ answer: '## Autre\n- [ ] A\n- [ ] B\n- [ ] C' })
+  await $.turn.complete({ answer: '## Other\n- [ ] A\n- [ ] B\n- [ ] C' })
 
-  const ui = await afficher($)
-  expect(await ui.find({ type: 'Text', text: /0 \/ 3 tâches/ })).toBeTruthy()
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /0 \/ 3 tasks/ })).toBeTruthy()
   await ui.unmount()
 })
 
-// --- Navigation, listes et loader --------------------------------------------------------
+// --- Navigation, lists and loader --------------------------------------------------------
 
-const PLAN_LONG = [
+const LONG_PLAN = [
   '# Plan',
-  '## Phase 0. Cadrage (J1)',
-  '- [x] Cahier des charges validé',
-  '- [x] Présentation du projet',
-  '## Phase 1. Mise en place technique',
-  '- [x] Dossiers du projet',
-  '- [ ] (M) Tests frontend avec Vitest',
-  '- [ ] Mise sous contrôle de version git',
-  '## Phase 2. Socle des comptes',
-  '- [ ] Connexion Active Directory',
-  '- [ ] Gestion des utilisateurs',
+  '## Phase 0. Scoping (J1)',
+  '- [x] Specifications approved',
+  '- [x] Project presentation',
+  '## Phase 1. Technical setup',
+  '- [x] Project folders',
+  '- [ ] (M) Frontend tests with Vitest',
+  '- [ ] Put the code under git version control',
+  '## Phase 2. Account foundation',
+  '- [ ] Active Directory sign-in',
+  '- [ ] User management',
 ].join('\n')
 
-async function ouvrir($: any, on: any, plan: string = PLAN_LONG, taille = { columns: 60, rows: 20 }) {
-  moteur(on, plan)
+async function open($: any, on: any, plan: string = LONG_PLAN, size = { columns: 60, rows: 20 }) {
+  engine(on, plan)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'plan-panel', args: '/projet/plan.md' })
-  const ui = await afficher($)
-  await ui.resize({ ...taille, in: 'plan' })
+  await $.command.run({ command: 'plan-panel', args: '/project/plan.md' })
+  const ui = await mount($)
+  await ui.resize({ ...size, in: 'plan' })
   return ui
 }
 
-const texte = (re: RegExp) => ({ type: 'Text', text: re, in: 'plan' }) as const
+const line = (re: RegExp) => ({ type: 'Text', text: re, in: 'plan' }) as const
 
-test('la phase en cours est sélectionnée au départ et ses tâches restantes sont listées', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('the current phase is selected at first and its remaining tasks are listed', async ($, on) => {
+  const ui = await open($, on)
 
-  expect(await ui.find(texte(/›.*Phase 1\./))).toBeTruthy()
-  expect(await ui.find(texte(/☐ .*Tests frontend/))).toBeTruthy()
-  expect(await ui.find(texte(/Connexion Active Directory/))).toBeFalsy()
+  expect(await ui.find(line(/›.*Phase 1\./))).toBeTruthy()
+  expect(await ui.find(line(/☐ .*Frontend tests/))).toBeTruthy()
+  expect(await ui.find(line(/Active Directory sign-in/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('les flèches haut et bas déplacent la sélection et changent la liste des tâches', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('up and down arrows move the selection and change the task list', async ($, on) => {
+  const ui = await open($, on)
 
   await ui.key({ key: 'down', in: 'plan' })
 
-  expect(await ui.find(texte(/›.*Phase 2\./))).toBeTruthy()
-  expect(await ui.find(texte(/Connexion Active Directory/))).toBeTruthy()
-  expect(await ui.find(texte(/Tests frontend/))).toBeFalsy()
+  expect(await ui.find(line(/›.*Phase 2\./))).toBeTruthy()
+  expect(await ui.find(line(/Active Directory sign-in/))).toBeTruthy()
+  expect(await ui.find(line(/Frontend tests/))).toBeFalsy()
 
   await ui.key({ key: 'up', in: 'plan' })
   await ui.key({ key: 'up', in: 'plan' })
 
-  expect(await ui.find(texte(/›.*Phase 0\./))).toBeTruthy()
-  expect(await ui.find(texte(/Tests frontend/))).toBeFalsy()
+  expect(await ui.find(line(/›.*Phase 0\./))).toBeTruthy()
+  expect(await ui.find(line(/Frontend tests/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('la sélection reste dans les limites de la liste des phases', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('the selection stays within the phase list', async ($, on) => {
+  const ui = await open($, on)
 
   for (let i = 0; i < 10; i++) await ui.key({ key: 'down', in: 'plan' })
-  expect(await ui.find(texte(/›.*Phase 2\./))).toBeTruthy()
+  expect(await ui.find(line(/›.*Phase 2\./))).toBeTruthy()
 
   for (let i = 0; i < 10; i++) await ui.key({ key: 'up', in: 'plan' })
-  expect(await ui.find(texte(/›.*Phase 0\./))).toBeTruthy()
+  expect(await ui.find(line(/›.*Phase 0\./))).toBeTruthy()
   await ui.unmount()
 })
 
-test('les tâches terminées de la phase sélectionnée ont un rond coché', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('finished tasks of the selected phase are ticked', async ($, on) => {
+  const ui = await open($, on)
 
-  expect(await ui.find(texte(/✔ Dossiers du projet/))).toBeTruthy()
-  expect(await ui.find(texte(/✔ Cahier des charges/))).toBeFalsy()
+  expect(await ui.find(line(/✔ Project folders/))).toBeTruthy()
+  expect(await ui.find(line(/✔ Specifications/))).toBeFalsy()
 
   await ui.key({ key: 'up', in: 'plan' })
 
-  expect(await ui.find(texte(/✔ Cahier des charges validé/))).toBeTruthy()
-  expect(await ui.find(texte(/✔ Présentation du projet/))).toBeTruthy()
+  expect(await ui.find(line(/✔ Specifications approved/))).toBeTruthy()
+  expect(await ui.find(line(/✔ Project presentation/))).toBeTruthy()
   await ui.unmount()
 })
 
-test('une longue liste de tâches terminées défile sans déborder sur les autres parties', async ($, on) => {
-  const nombreTerminees = 30
+test('a long list of finished tasks scrolls without overflowing the other parts', async ($, on) => {
+  const finishedCount = 30
   const plan = [
     '## Phase A',
-    ...Array.from({ length: nombreTerminees }, (_, i) => `- [x] Terminée numéro ${String(i + 1).padStart(2, '0')}`),
-    '- [ ] Reste à faire',
+    ...Array.from({ length: finishedCount }, (_, i) => `- [x] Finished number ${String(i + 1).padStart(2, '0')}`),
+    '- [ ] Still to do',
   ].join('\n')
-  const ui = await ouvrir($, on, plan, { columns: 60, rows: 14 })
+  const ui = await open($, on, plan, { columns: 60, rows: 14 })
 
-  const visibles = async () => (await ui.findAll({ ...texte(/✔/) })).map((e: any) => e.text as string)
+  const visible = async () => (await ui.findAll({ ...line(/✔/) })).map((e: any) => e.text as string)
 
-  const avant = await visibles()
-  expect(avant.length).toBeGreaterThan(0)
-  expect(avant.length).toBeLessThan(nombreTerminees)
-  expect(avant[0]).toContain('numéro 01')
-  expect(await ui.find(texte(/Reste à faire/))).toBeTruthy()
+  const before = await visible()
+  expect(before.length).toBeGreaterThan(0)
+  expect(before.length).toBeLessThan(finishedCount)
+  expect(before[0]).toContain('number 01')
+  expect(await ui.find(line(/Still to do/))).toBeTruthy()
 
-  await ui.key({ key: 'right', in: 'plan' }) // liste « À faire »
-  await ui.key({ key: 'right', in: 'plan' }) // liste « Terminées »
-  const descentes = 15
-  for (let i = 0; i < descentes; i++) await ui.key({ key: 'down', in: 'plan' })
+  await ui.key({ key: 'right', in: 'plan' }) // "To do" list
+  await ui.key({ key: 'right', in: 'plan' }) // "Done" list
+  const presses = 15
+  for (let i = 0; i < presses; i++) await ui.key({ key: 'down', in: 'plan' })
 
-  const apres = await visibles()
-  expect(apres.length).toBe(avant.length)
-  // Le curseur (15e descente) reste visible : la fenêtre ne défile que pour le suivre.
-  expect(apres[0]).toContain(`numéro ${String(descentes - avant.length + 2).padStart(2, '0')}`)
-  expect(apres.some(l => l.startsWith('› ') && l.includes(`numéro ${String(descentes + 1).padStart(2, '0')}`))).toBe(true)
-  expect(await ui.find(texte(/Reste à faire/))).toBeTruthy()
+  const after = await visible()
+  expect(after.length).toBe(before.length)
+  // The cursor (15th press) stays visible: the window only scrolls to follow it.
+  expect(after[0]).toContain(`number ${String(presses - before.length + 2).padStart(2, '0')}`)
+  expect(after.some(l => l.startsWith('› ') && l.includes(`number ${String(presses + 1).padStart(2, '0')}`))).toBe(true)
+  expect(await ui.find(line(/Still to do/))).toBeTruthy()
   await ui.unmount()
 })
 
-test('une longue liste de phases défile et garde la phase sélectionnée visible', async ($, on) => {
-  const plan = Array.from({ length: 12 }, (_, i) => `## Phase ${i}\n- [ ] Tâche ${i}\n- [ ] Autre ${i}`).join('\n')
-  const ui = await ouvrir($, on, plan, { columns: 60, rows: 14 })
+test('a long list of phases scrolls and keeps the selected phase visible', async ($, on) => {
+  const plan = Array.from({ length: 12 }, (_, i) => `## Phase ${i}\n- [ ] Item ${i}\n- [ ] Other ${i}`).join('\n')
+  const ui = await open($, on, plan, { columns: 60, rows: 14 })
 
   for (let i = 0; i < 9; i++) await ui.key({ key: 'down', in: 'plan' })
 
-  expect(await ui.find(texte(/›.*Phase 9/))).toBeTruthy()
-  expect(await ui.find(texte(/Phase 0\b/))).toBeFalsy()
+  expect(await ui.find(line(/›.*Phase 9/))).toBeTruthy()
+  expect(await ui.find(line(/Phase 0\b/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('un outil qui touche une tâche du plan fait tourner un loader devant elle et sa phase', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('a tool that touches a task of the plan spins a loader in front of it and its phase', async ($, on) => {
+  const ui = await open($, on)
 
-  await $.tool.call({ tool: 'Bash', command: 'npm install vitest --save-dev # tests frontend avec Vitest' })
+  await $.tool.call({ tool: 'Bash', command: 'npm install vitest --save-dev # frontend tests with Vitest' })
 
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*Tests frontend/))).toBeTruthy()
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 1\./))).toBeTruthy()
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*Mise sous contrôle/))).toBeFalsy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*Frontend tests/))).toBeTruthy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 1\./))).toBeTruthy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*under git/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('le loader est animé', async ($, on) => {
-  const ui = await ouvrir($, on)
-  await $.tool.call({ tool: 'Bash', command: 'vitest tests frontend avec Vitest' })
+test('the loader is animated', async ($, on) => {
+  const ui = await open($, on)
+  await $.tool.call({ tool: 'Bash', command: 'vitest frontend tests with Vitest' })
 
-  const image = async () => ((await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*Tests frontend/))) as any)?.text as string
-  const debut = await image()
+  const frame = async () => ((await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*Frontend tests/))) as any)?.text as string
+  const first = await frame()
   await ui.advance(250)
 
-  expect(await image()).not.toBe(debut)
+  expect(await frame()).not.toBe(first)
   await ui.unmount()
 })
 
-test('le loader disparaît à la fin du tour', async ($, on) => {
-  const ui = await ouvrir($, on)
-  await $.tool.call({ tool: 'Bash', command: 'vitest tests frontend avec Vitest' })
+test('the loader disappears at the end of the turn', async ($, on) => {
+  const ui = await open($, on)
+  await $.tool.call({ tool: 'Bash', command: 'vitest frontend tests with Vitest' })
 
-  await $.turn.complete({ answer: 'Terminé.' })
+  await $.turn.complete({ answer: 'Done.' })
 
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/))).toBeFalsy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('un message de l’utilisateur qui vise une phase fait tourner le loader sur cette phase', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('a user message aimed at a phase spins the loader on that phase', async ($, on) => {
+  const ui = await open($, on)
 
-  await $.prompt.submit({ text: 'Continue avec la phase 2 maintenant' })
+  await $.prompt.submit({ text: 'Carry on with phase 2 now' })
 
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 2\./))).toBeTruthy()
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 1\./))).toBeFalsy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 2\./))).toBeTruthy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏].*Phase 1\./))).toBeFalsy()
   await ui.unmount()
 })
 
-test('un outil sans rapport avec le plan ne déclenche aucun loader', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('a tool unrelated to the plan starts no loader', async ($, on) => {
+  const ui = await open($, on)
 
   await $.tool.call({ tool: 'Bash', command: 'ls -la' })
 
-  expect(await ui.find(texte(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/))).toBeFalsy()
+  expect(await ui.find(line(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/))).toBeFalsy()
   await ui.unmount()
 })
 
-test('le titre de la liste active est mis en évidence et change avec les flèches gauche et droite', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('the heading of the active list is highlighted and changes with left and right arrows', async ($, on) => {
+  const ui = await open($, on)
 
-  expect(await ui.find(texte(/▸ Phases/))).toBeTruthy()
+  expect(await ui.find(line(/▸ Phases/))).toBeTruthy()
   await ui.key({ key: 'right', in: 'plan' })
-  expect(await ui.find(texte(/▸ À faire/))).toBeTruthy()
+  expect(await ui.find(line(/▸ To do/))).toBeTruthy()
   await ui.key({ key: 'right', in: 'plan' })
-  expect(await ui.find(texte(/▸ Terminées/))).toBeTruthy()
+  expect(await ui.find(line(/▸ Done/))).toBeTruthy()
   await ui.key({ key: 'left', in: 'plan' })
-  expect(await ui.find(texte(/▸ À faire/))).toBeTruthy()
+  expect(await ui.find(line(/▸ To do/))).toBeTruthy()
   await ui.unmount()
 })
 
-test('un trait et une ligne vide séparent la liste des phases de celle des tâches', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('a blank line and a rule separate the phase list from the task list', async ($, on) => {
+  const ui = await open($, on)
 
-  const lignes = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
-  const derniere = lignes.findIndex(l => /Phase 2\./.test(l))
-  const trait = lignes.findIndex(l => /^─{10,}$/.test(l))
-  const titre = lignes.findIndex(l => /À faire/.test(l))
+  const lines = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
+  const lastPhase = lines.findIndex(l => /Phase 2\./.test(l))
+  const rule = lines.findIndex(l => /^─{10,}$/.test(l))
+  const heading = lines.findIndex(l => /To do/.test(l))
 
-  expect(derniere).toBeGreaterThanOrEqual(0)
-  expect(lignes[derniere + 1]?.trim()).toBe('')
-  expect(trait).toBe(derniere + 2)
-  expect(titre).toBe(trait + 1)
+  expect(lastPhase).toBeGreaterThanOrEqual(0)
+  expect(lines[lastPhase + 1]?.trim()).toBe('')
+  expect(rule).toBe(lastPhase + 2)
+  expect(heading).toBe(rule + 1)
   await ui.unmount()
 })
 
-test('les puces sont celles de Claude : non démarré, en cours (phase commencée), terminé', async ($, on) => {
-  const ui = await ouvrir($, on)
+test("bullets are Claude's: not started, in progress (phase begun), finished", async ($, on) => {
+  const ui = await open($, on)
 
-  expect(await ui.find(texte(/✔ .*Phase 0\./))).toBeTruthy() // terminée
-  expect(await ui.find(texte(/◼ .*Phase 1\./))).toBeTruthy() // commencée
-  expect(await ui.find(texte(/☐ .*Phase 2\./))).toBeTruthy() // non démarrée
-  expect(await ui.find(texte(/☐ Mise sous contrôle/))).toBeTruthy()
+  expect(await ui.find(line(/✔ .*Phase 0\./))).toBeTruthy() // finished
+  expect(await ui.find(line(/◼ .*Phase 1\./))).toBeTruthy() // begun
+  expect(await ui.find(line(/☐ .*Phase 2\./))).toBeTruthy() // not started
+  expect(await ui.find(line(/☐ Put the code/))).toBeTruthy()
   await ui.unmount()
 })
 
-test('les barres de progression de toutes les phases sont alignées, quelle que soit la puce', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('progress bars of all phases are aligned, whatever the bullet', async ($, on) => {
+  const ui = await open($, on)
 
-  const lignes = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
-  const phases = lignes.filter(l => /Phase \d\./.test(l) && /[█░]/.test(l))
-  const colonnes = phases.map(l => l.search(/[█░]/))
+  const lines = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
+  const phases = lines.filter(l => /Phase \d\./.test(l) && /[█░]/.test(l))
+  const columns = phases.map(l => l.search(/[█░]/))
 
   expect(phases.length).toBe(3)
-  expect(new Set(colonnes).size).toBe(1)
+  expect(new Set(columns).size).toBe(1)
   expect(phases.some(l => l.includes('✔'))).toBe(true)
   expect(phases.some(l => l.includes('◼'))).toBe(true)
   expect(phases.some(l => l.includes('☐'))).toBe(true)
-  for (const l of phases) expect(l).not.toContain('\uFE0F')
+  for (const l of phases) expect(l).not.toContain('️')
   await ui.unmount()
 })
 
-// --- Alignement des noms, curseur dans les tâches, texte complet ------------------------
+// --- Name alignment, cursor in the tasks, full text -------------------------------------
 
-test('les noms de phases commencent tous à la même colonne, même avec des compteurs de largeurs différentes', async ($, on) => {
+test('phase names all start in the same column, even with counters of different widths', async ($, on) => {
   const plan = [
     '## Alpha',
-    ...Array.from({ length: 10 }, (_, i) => `- [x] Faite ${i}`),
-    '- [ ] Reste un',
-    '- [ ] Reste deux',
+    ...Array.from({ length: 10 }, (_, i) => `- [x] Finished ${i}`),
+    '- [ ] Left one',
+    '- [ ] Left two',
     '## Beta',
-    '- [ ] Un',
-    '- [ ] Deux',
+    '- [ ] One',
+    '- [ ] Two',
     '## Gamma',
-    '- [x] Seule',
+    '- [x] Only',
   ].join('\n')
-  const ui = await ouvrir($, on, plan, { columns: 60, rows: 24 })
+  const ui = await open($, on, plan, { columns: 60, rows: 24 })
 
-  const lignes = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
-  const phases = lignes.filter(l => /[█░]/.test(l))
-  const colonnes = phases.map(l => l.search(/Alpha|Beta|Gamma/))
+  const lines = (await ui.findAll({ type: 'Text', in: 'plan' })).map((e: any) => String(e.text ?? ''))
+  const phases = lines.filter(l => /[█░]/.test(l))
+  const columns = phases.map(l => l.search(/Alpha|Beta|Gamma/))
 
   expect(phases.length).toBe(3)
-  expect(colonnes.every(c => c > 0)).toBe(true)
-  expect(new Set(colonnes).size).toBe(1)
+  expect(columns.every(c => c > 0)).toBe(true)
+  expect(new Set(columns).size).toBe(1)
   await ui.unmount()
 })
 
-test('un curseur parcourt la liste des tâches à faire', async ($, on) => {
-  const ui = await ouvrir($, on)
+test('a cursor moves through the list of tasks to do', async ($, on) => {
+  const ui = await open($, on)
 
   await ui.key({ key: 'right', in: 'plan' })
-  expect(await ui.find(texte(/› ☐ Tests frontend/))).toBeTruthy()
+  expect(await ui.find(line(/› ☐ Frontend tests/))).toBeTruthy()
 
   await ui.key({ key: 'down', in: 'plan' })
-  expect(await ui.find(texte(/› ☐ Mise sous contrôle/))).toBeTruthy()
-  expect(await ui.find(texte(/› ☐ Tests frontend/))).toBeFalsy()
-  expect(await ui.find(texte(/^ {2}☐ Tests frontend/))).toBeTruthy()
+  expect(await ui.find(line(/› ☐ Put the code/))).toBeTruthy()
+  expect(await ui.find(line(/› ☐ Frontend tests/))).toBeFalsy()
+  expect(await ui.find(line(/^ {2}☐ Frontend tests/))).toBeTruthy()
   await ui.unmount()
 })
 
-test('le curseur de la liste des tâches terminées se déplace aussi', async ($, on) => {
-  const ui = await ouvrir($, on)
-  await ui.key({ key: 'up', in: 'plan' }) // Phase 0 : deux tâches terminées
+test('the cursor of the finished task list moves too', async ($, on) => {
+  const ui = await open($, on)
+  await ui.key({ key: 'up', in: 'plan' }) // Phase 0: two finished tasks
   await ui.key({ key: 'right', in: 'plan' })
   await ui.key({ key: 'right', in: 'plan' })
 
-  expect(await ui.find(texte(/› ✔ Cahier des charges validé/))).toBeTruthy()
+  expect(await ui.find(line(/› ✔ Specifications approved/))).toBeTruthy()
   await ui.key({ key: 'down', in: 'plan' })
-  expect(await ui.find(texte(/› ✔ Présentation du projet/))).toBeTruthy()
+  expect(await ui.find(line(/› ✔ Project presentation/))).toBeTruthy()
   await ui.unmount()
 })
 
-const LONGUE = 'Une tâche au libellé très long qui dépasse largement la largeur disponible du panneau entier'
-const PLAN_LONG_TEXTE = ['## Phase longue', `- [ ] ${LONGUE}`, '- [ ] Courte', '- [x] Faite'].join('\n')
+const LONG_TASK = 'A task with a very long label that goes far beyond the available width of the whole panel'
+const WRAPPING_PLAN = ['## Long phase', `- [ ] ${LONG_TASK}`, '- [ ] Short', '- [x] Finished'].join('\n')
 
-const traits = async (ui: any) =>
+const rules = async (ui: any) =>
   (await ui.findAll({ type: 'Text', in: 'plan' })).filter((e: any) => /^─{10,}$/.test(String(e.text ?? ''))).length
 
-test('Entrée sur une tâche affiche son texte complet dans une zone séparée par un trait', async ($, on) => {
-  const ui = await ouvrir($, on, PLAN_LONG_TEXTE, { columns: 40, rows: 24 })
+test('Enter on a task shows its full text in an area set off by a rule', async ($, on) => {
+  const ui = await open($, on, WRAPPING_PLAN, { columns: 40, rows: 24 })
   await ui.key({ key: 'right', in: 'plan' })
 
-  expect(await ui.find(texte(/panneau entier/))).toBeFalsy() // tronquée dans la liste
-  expect(await traits(ui)).toBe(1)
+  expect(await ui.find(line(/whole panel/))).toBeFalsy() // truncated in the list
+  expect(await rules(ui)).toBe(1)
 
   await ui.key({ key: 'return', in: 'plan' })
 
-  expect(await ui.find(texte(/panneau entier/))).toBeTruthy()
-  expect(await ui.find(texte(/^Une tâche au libellé/))).toBeTruthy()
-  expect(await traits(ui)).toBe(2)
+  expect(await ui.find(line(/whole panel/))).toBeTruthy()
+  expect(await ui.find(line(/^A task with a very long/))).toBeTruthy()
+  expect(await rules(ui)).toBe(2)
   await ui.unmount()
 })
 
-test('Entrée sur une phase affiche son titre complet et son avancement', async ($, on) => {
-  const plan = ['## Phase au titre exceptionnellement long pour le panneau étroit', '- [x] A', '- [ ] B', '- [ ] C'].join('\n')
-  const ui = await ouvrir($, on, plan, { columns: 30, rows: 24 })
+test('Enter on a phase shows its full title and progress', async ($, on) => {
+  const plan = ['## Phase with an exceptionally long title for the narrow panel', '- [x] A', '- [ ] B', '- [ ] C'].join('\n')
+  const ui = await open($, on, plan, { columns: 30, rows: 24 })
 
-  expect(await ui.find(texte(/étroit — 1\/3 tâches/))).toBeFalsy()
+  expect(await ui.find(line(/1\/3 tasks/))).toBeFalsy()
   await ui.key({ key: 'return', in: 'plan' })
 
-  expect(await ui.find(texte(/^Phase au titre$/))).toBeTruthy() // titre complet, retourné à la ligne
-  expect(await ui.find(texte(/^exceptionnellement long pour$/))).toBeTruthy()
-  expect(await ui.find(texte(/^le panneau étroit — 1\/3$/))).toBeTruthy()
-  expect(await ui.find(texte(/^tâches$/))).toBeTruthy() // avancement
-  expect(await traits(ui)).toBe(2)
+  expect(await ui.find(line(/^Phase with an exceptionally$/))).toBeTruthy() // full title, wrapped
+  expect(await ui.find(line(/^long title for the narrow$/))).toBeTruthy()
+  expect(await ui.find(line(/^panel — 1\/3 tasks$/))).toBeTruthy() // progress
+  expect(await rules(ui)).toBe(2)
   await ui.unmount()
 })
 
-test('la zone du texte complet disparaît quand le focus bouge', async ($, on) => {
-  const ui = await ouvrir($, on, PLAN_LONG_TEXTE, { columns: 40, rows: 24 })
+test('the full text area closes when the focus moves', async ($, on) => {
+  const ui = await open($, on, WRAPPING_PLAN, { columns: 40, rows: 24 })
   await ui.key({ key: 'right', in: 'plan' })
 
-  for (const touche of ['down', 'up', 'left', 'right']) {
+  for (const key of ['down', 'up', 'left', 'right']) {
     await ui.key({ key: 'return', in: 'plan' })
-    expect(await traits(ui)).toBe(2)
+    expect(await rules(ui)).toBe(2)
 
-    await ui.key({ key: touche, in: 'plan' })
+    await ui.key({ key, in: 'plan' })
 
-    expect(await traits(ui)).toBe(1)
+    expect(await rules(ui)).toBe(1)
   }
   await ui.unmount()
 })
 
-test('Entrée une seconde fois referme la zone du texte complet', async ($, on) => {
-  const ui = await ouvrir($, on, PLAN_LONG_TEXTE, { columns: 40, rows: 24 })
+test('a second Enter closes the full text area', async ($, on) => {
+  const ui = await open($, on, WRAPPING_PLAN, { columns: 40, rows: 24 })
   await ui.key({ key: 'return', in: 'plan' })
-  expect(await traits(ui)).toBe(2)
+  expect(await rules(ui)).toBe(2)
 
   await ui.key({ key: 'return', in: 'plan' })
 
-  expect(await traits(ui)).toBe(1)
+  expect(await rules(ui)).toBe(1)
   await ui.unmount()
 })
 
-test('la zone du texte complet ne fait pas disparaître les listes', async ($, on) => {
-  const ui = await ouvrir($, on, PLAN_LONG_TEXTE, { columns: 40, rows: 16 })
+test('the full text area does not push the lists out', async ($, on) => {
+  const ui = await open($, on, WRAPPING_PLAN, { columns: 40, rows: 16 })
   await ui.key({ key: 'right', in: 'plan' })
   await ui.key({ key: 'return', in: 'plan' })
 
-  expect(await ui.find(texte(/▸ À faire/))).toBeTruthy()
-  expect(await ui.find(texte(/Courte/))).toBeTruthy()
-  expect(await ui.find(texte(/Terminées/))).toBeTruthy()
+  expect(await ui.find(line(/▸ To do/))).toBeTruthy()
+  expect(await ui.find(line(/Short/))).toBeTruthy()
+  expect(await ui.find(line(/Done/))).toBeTruthy()
   await ui.unmount()
 })

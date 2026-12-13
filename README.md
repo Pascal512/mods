@@ -1,66 +1,66 @@
 # mods
 
-Collection de mods pour Claude Code. Chaque mod vit dans son propre dossier à la racine, et le fichier `.claude-plugin/marketplace.json` les liste tous.
+A collection of mods for Claude Code. Each mod lives in its own folder at the root, and `.claude-plugin/marketplace.json` lists them all.
 
-## Mods disponibles
+## Available mods
 
 | Mod | Description |
 | --- | --- |
-| [`plan-panel`](plan-panel/) | Panneau latéral dynamique qui affiche l'avancement d'un plan en cases à cocher (`- [ ]` / `- [x]`). |
-| [`needs-your-input`](needs-your-input/) | Affiche en jaune ce que Claude attend de vous à la fin d'une réponse. |
+| [`plan-panel`](plan-panel/) | Live side panel showing the progress of a checkbox plan (`- [ ]` / `- [x]`). |
+| [`needs-your-input`](needs-your-input/) | Shows in yellow what Claude is waiting for from you at the end of a reply. |
 
 ## Installation
 
-Dans une session Claude Code (terminal) :
+In a Claude Code session (terminal):
 
 ```
 /plugin install plan-panel --marketplace Pascal512/mods
 ```
 
-Répondre `y` pour ajouter la marketplace, puis choisir la portée.
+Answer `y` to add the marketplace, then choose the scope.
 
-Depuis un shell :
+From a shell:
 
 ```
 claude plugin install plan-panel --marketplace Pascal512/mods
 ```
 
-Dans l'application de bureau, où `/plugin` ne fonctionne pas : cliquer sur + à côté de la zone de saisie, puis Plugins, Ajouter une marketplace avec `Pascal512/mods`, puis Ajouter le plugin.
+In the desktop app, where `/plugin` does not work: click + next to the input box, then Plugins, add the marketplace `Pascal512/mods`, then add the plugin.
 
 ## plan-panel
 
-Ouvrir le panneau avec `/plan-panel`.
+Open the panel with `/plan-panel`.
 
-- `/plan-panel` : ouvre le panneau et détecte le plan en cours (voir ci-dessous).
-- `/plan-panel chemin/du/plan.md` : épingle ce fichier comme plan affiché.
-- `/plan-panel auto` : retire l'épingle et revient à la détection automatique.
+- `/plan-panel`: opens the panel and detects the current plan (see below).
+- `/plan-panel path/to/plan.md`: pins this file as the displayed plan.
+- `/plan-panel auto`: removes the pin and goes back to automatic detection.
 
-Le plan est détecté ainsi :
+The plan is detected from:
 
-- un fichier `.md` d'au moins 3 cases à cocher, créé ou modifié pendant la session (Write, Edit, MultiEdit) ;
-- une réponse de l'assistant contenant une liste d'au moins 3 cases à cocher ;
-- à défaut, un fichier par défaut du dossier du projet (`PLAN_DEVELOPPEMENT.md`, `PLAN.md`, `plan.md`, `TODO.md`).
+- a `.md` file with at least 3 checkboxes, created or edited during the session (Write, Edit, MultiEdit);
+- an assistant reply containing a list of at least 3 checkboxes;
+- otherwise, a default file in the project folder (`PLAN_DEVELOPPEMENT.md`, `PLAN.md`, `plan.md`, `TODO.md`, `docs/PLAN.md`).
 
-Le panneau affiche la barre globale, une ligne par groupe (titre Markdown) et les tâches restantes du groupe en cours. Le fichier est relu toutes les 3 secondes.
+The panel shows the overall progress bar, one line per group (Markdown heading) and the remaining tasks of the current group. The file is read again every 3 seconds.
 
 ## needs-your-input
 
-Installation :
+Installation:
 
 ```
 /plugin install needs-your-input --marketplace Pascal512/mods
 ```
 
-Le mod colore tout ce qui suit une ligne « 🟡 À vous ». Pour que Claude écrive cette ligne, ajouter la règle suivante à `~/.claude/CLAUDE.md` :
+The mod colours everything that follows a "🟡 Your turn" line (the French "🟡 À vous" works too). To have Claude write that line, add this rule to `~/.claude/CLAUDE.md`:
 
 ```markdown
-À la fin d'une tâche, si tu attends quelque chose de moi (commande, question, décision, confirmation),
-regroupe tout à la toute fin, sous une ligne contenant exactement **🟡 À vous**.
-S'il n'y a rien à me demander, n'écris pas cette section.
+At the end of a task, if you are waiting for something from me (command, question, decision, confirmation),
+group it all at the very end, under a line containing exactly **🟡 Your turn**.
+If there is nothing to ask me, do not write that section.
 ```
 
-## Ajouter un mod
+## Adding a mod
 
-1. Créer un dossier `<nom-du-mod>/` à la racine, avec `.claude-plugin/plugin.json` et `hooks/`.
-2. Ajouter une entrée dans `.claude-plugin/marketplace.json`, avec `"source": "./<nom-du-mod>"`.
-3. Ajouter une ligne dans le tableau ci-dessus.
+1. Create a `<mod-name>/` folder at the root, with `.claude-plugin/plugin.json` and `hooks/`.
+2. Add an entry to `.claude-plugin/marketplace.json`, with `"source": "./<mod-name>"`.
+3. Add a row to the table above.

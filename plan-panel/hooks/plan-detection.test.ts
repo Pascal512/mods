@@ -1,48 +1,48 @@
 import { expect, test } from 'claude-code/testing'
 
-import { analyserPlan, trouverActivite } from './plan'
+import { findActivity, parsePlan } from './plan'
 
-const PLAN = analyserPlan(
+const PLAN = parsePlan(
   [
-    '## Phase 1. Mise en place technique',
-    '- [x] Dossiers du projet',
-    '- [ ] (M) Tests frontend avec Vitest',
-    '- [ ] Mise sous contrôle de version git',
-    '## Phase 2. Socle des comptes',
-    '- [ ] Connexion Active Directory',
-    '- [ ] Gestion des utilisateurs',
+    '## Phase 1. Technical setup',
+    '- [x] Project folders',
+    '- [ ] (M) Frontend tests with Vitest',
+    '- [ ] Review the résumé export module',
+    '## Phase 2. Account foundation',
+    '- [ ] Active Directory sign-in',
+    '- [ ] User management',
   ].join('\n'),
 )
 
-test('retrouve la tâche dont parle une commande', () => {
-  expect(trouverActivite(PLAN, 'npm install vitest # tests frontend')).toEqual({
-    phase: 'Phase 1. Mise en place technique',
-    tache: 'Tests frontend avec Vitest',
+test('finds the task a command is about', () => {
+  expect(findActivity(PLAN, 'npm install vitest # frontend tests')).toEqual({
+    phase: 'Phase 1. Technical setup',
+    task: 'Frontend tests with Vitest',
   })
 })
 
-test('ignore les accents et la casse', () => {
-  expect(trouverActivite(PLAN, 'CONTROLE de VERSION: git init')?.tache).toBe('Mise sous contrôle de version git')
+test('ignores accents and case', () => {
+  expect(findActivity(PLAN, 'RESUME EXPORT module: git init')?.task).toBe('Review the résumé export module')
 })
 
-test('retrouve une phase par son numéro', () => {
-  expect(trouverActivite(PLAN, 'on passe à la phase 2')).toEqual({ phase: 'Phase 2. Socle des comptes', tache: null })
+test('finds a phase by its number', () => {
+  expect(findActivity(PLAN, 'moving on to phase 2')).toEqual({ phase: 'Phase 2. Account foundation', task: null })
 })
 
-test('ne retient jamais une tâche déjà terminée', () => {
-  expect(trouverActivite(PLAN, 'dossiers du projet')).toBeNull()
+test('never picks a finished task', () => {
+  expect(findActivity(PLAN, 'project folders')).toBeNull()
 })
 
-test('un texte sans rapport ne donne rien', () => {
-  expect(trouverActivite(PLAN, 'ls -la')).toBeNull()
-  expect(trouverActivite(PLAN, '')).toBeNull()
-  expect(trouverActivite([], 'tests frontend')).toBeNull()
+test('an unrelated text gives nothing', () => {
+  expect(findActivity(PLAN, 'ls -la')).toBeNull()
+  expect(findActivity(PLAN, '')).toBeNull()
+  expect(findActivity([], 'frontend tests')).toBeNull()
 })
 
-test('une seule ressemblance de mot ne suffit pas', () => {
-  expect(trouverActivite(PLAN, 'utilisateurs')).toBeNull()
+test('a single word in common is not enough', () => {
+  expect(findActivity(PLAN, 'management')).toBeNull()
 })
 
-test('les tâches terminées sont conservées pour l’affichage', () => {
-  expect(PLAN[0]?.terminees).toEqual(['Dossiers du projet'])
+test('finished tasks are kept for display', () => {
+  expect(PLAN[0]?.completed).toEqual(['Project folders'])
 })

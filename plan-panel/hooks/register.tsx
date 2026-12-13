@@ -1,105 +1,101 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Activite, ListeProps, PlanSnapshot, SourcePlan } from '../types'
+import type { Activity, ListProps, PlanSnapshot, PlanSource } from '../types'
 import {
-  analyserPlan,
-  barre,
-  estUnPlan,
-  nomCourt,
-  pourcentage,
-  tronquer,
-  trouverActivite,
+  bar,
+  findActivity,
+  isPlan,
+  parsePlan,
+  percentage,
+  shortName,
+  truncate,
 } from './plan'
 
 const PANE = 'plan-panel'
-const TITRE = 'Plan en cours'
-const INTERVALLE_MS = 3000
-const FICHIERS_PAR_DEFAUT = ['PLAN_DEVELOPPEMENT.md', 'PLAN.md', 'plan.md', 'TODO.md', 'docs/PLAN.md']
-/** Un texte plus long (contenu d'un fichier écrit en entier) ne désigne pas une tâche précise. */
-const LONGUEUR_MAX_INDICE = 800
-const LIGNES_ENTETE = 6
-const OUTILS_ECRITURE = ['Write', 'Edit', 'MultiEdit'] as const
+const TITLE = 'Current plan'
+const REFRESH_MS = 3000
+const DEFAULT_FILES = ['PLAN_DEVELOPPEMENT.md', 'PLAN.md', 'plan.md', 'TODO.md', 'docs/PLAN.md']
+/** A longer text (the whole content of a written file) does not point to one precise task. */
+const MAX_HINT_LENGTH = 800
+const HEADER_ROWS = 6
+const WRITE_TOOLS = ['Write', 'Edit', 'MultiEdit'] as const
 
-// Changer le tag quand la forme change : l'ancienne valeur est alors écartée.
+// Change the tag when the shape changes: the old value is then discarded.
 const source = atom(
   { plugin: 'plan-panel', key: 'source' } as const,
-  null as SourcePlan | null,
-  { shape: 'source-1' },
+  null as PlanSource | null,
+  { shape: 'source-2' },
 )
 const snapshot = atom(
   { plugin: 'plan-panel', key: 'snapshot' } as const,
   null as PlanSnapshot | null,
-  { shape: 'snapshot-3' },
+  { shape: 'snapshot-4' },
 )
-const activite = atom(
-  { plugin: 'plan-panel', key: 'activite' } as const,
-  null as Activite | null,
-  { shape: 'activite-1' },
+const activity = atom(
+  { plugin: 'plan-panel', key: 'activity' } as const,
+  null as Activity | null,
+  { shape: 'activity-1' },
 )
 
-function aPlusieursCases(texte: string): boolean {
-  return estUnPlan(texte)
-}
-
-async function lireFichier($: EngineInterface, chemin: string): Promise<string | null> {
+async function readFile($: EngineInterface, path: string): Promise<string | null> {
   try {
-    return await $.fs.read(chemin)
+    return await $.fs.read(path)
   } catch {
     return null
   }
 }
 
-async function calculer($: EngineInterface, courante: SourcePlan | null): Promise<PlanSnapshot | null> {
-  if (!courante) return null
+async function computeSnapshot($: EngineInterface, current: PlanSource | null): Promise<PlanSnapshot | null> {
+  if (!current) return null
 
-  if (courante.type === 'message') {
-    return { phases: analyserPlan(courante.texte), origine: "message de l'assistant" }
+  if (current.type === 'message') {
+    return { phases: parsePlan(current.text), origin: "assistant's message" }
   }
 
-  const texte = await lireFichier($, courante.chemin)
-  if (texte === null) {
-    return { phases: [], origine: nomCourt(courante.chemin), erreur: 'Fichier illisible : ' + courante.chemin }
+  const text = await readFile($, current.path)
+  if (text === null) {
+    return { phases: [], origin: shortName(current.path), error: 'Unreadable file: ' + current.path }
   }
-  const epingle = courante.epingle ? ' (épinglé)' : ''
-  return { phases: analyserPlan(texte), origine: nomCourt(courante.chemin) + epingle }
+  const pinned = current.pinned ? ' (pinned)' : ''
+  return { phases: parsePlan(text), origin: shortName(current.path) + pinned }
 }
 
-async function rafraichir($: EngineInterface) {
-  const suivant = await calculer($, await read($, source))
-  // N'écrit que si le contenu change, pour ne redessiner qu'à bon escient.
-  await update($, snapshot, ancien =>
-    JSON.stringify(ancien) === JSON.stringify(suivant) ? ancien : suivant,
+async function refresh($: EngineInterface) {
+  const next = await computeSnapshot($, await read($, source))
+  // Writes only when the content changes, so the panel redraws only when needed.
+  await update($, snapshot, previous =>
+    JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
   )
 }
 
-/** Retient la phase ou la tâche dont parle ce texte, pour y faire tourner le loader. */
-async function noterActivite($: EngineInterface, texte: string): Promise<void> {
-  const etat = await read($, snapshot)
-  if (!etat || etat.phases.length === 0) return
-  const trouvee = trouverActivite(etat.phases, texte)
-  if (trouvee) await update($, activite, () => trouvee)
+/** Remembers the phase or task this text is about, so the loader spins on it. */
+async function noteActivity($: EngineInterface, text: string): Promise<void> {
+  const state = await read($, snapshot)
+  if (!state || state.phases.length === 0) return
+  const found = findActivity(state.phases, text)
+  if (found) await update($, activity, () => found)
 }
 
-/** Les champs texte courts d'un appel d'outil (commande, chemin, description, texte remplacé). */
-function indicesDeLAppel(e: object): string {
+/** The short text fields of a tool call (command, path, description, replaced text). */
+function callHints(e: object): string {
   return Object.entries(e)
-    .filter(([cle, v]) => cle !== 'tool_use_id' && typeof v === 'string' && v.length <= LONGUEUR_MAX_INDICE)
+    .filter(([key, v]) => key !== 'tool_use_id' && typeof v === 'string' && v.length <= MAX_HINT_LENGTH)
     .map(([, v]) => v as string)
     .join('\n')
 }
 
-async function estEpingle($: EngineInterface): Promise<boolean> {
-  const courante = await read($, source)
-  return courante?.type === 'fichier' && courante.epingle
+async function isPinned($: EngineInterface): Promise<boolean> {
+  const current = await read($, source)
+  return current?.type === 'file' && current.pinned
 }
 
-async function chercherParDefaut($: EngineInterface): Promise<void> {
+async function findDefaultPlan($: EngineInterface): Promise<void> {
   if (await read($, source)) return
-  for (const chemin of FICHIERS_PAR_DEFAUT) {
-    const texte = await lireFichier($, chemin)
-    if (texte !== null && aPlusieursCases(texte)) {
-      await update($, source, () => ({ type: 'fichier', chemin, epingle: false }))
+  for (const path of DEFAULT_FILES) {
+    const text = await readFile($, path)
+    if (text !== null && isPlan(text)) {
+      await update($, source, () => ({ type: 'file', path, pinned: false }))
       return
     }
   }
@@ -109,10 +105,10 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'plan-panel',
-      description: "Panneau du plan en cours (/plan-panel [fichier.md | auto])",
+      description: 'Current plan panel (/plan-panel [file.md | auto])',
     })
-    $.clock.every(INTERVALLE_MS, () => rafraichir($))
-    await update($, activite, () => null)
+    $.clock.every(REFRESH_MS, () => refresh($))
+    await update($, activity, () => null)
 
     return next(e)
   })
@@ -121,58 +117,58 @@ export const register: Register = on => {
     const argument = e.args.trim().replace(/^["']|["']$/g, '')
 
     if (argument !== '' && argument !== 'auto') {
-      const texte = await lireFichier($, argument)
-      if (texte === null) return { text: 'Fichier introuvable ou illisible : ' + argument }
-      await update($, source, () => ({ type: 'fichier', chemin: argument, epingle: true }))
+      const text = await readFile($, argument)
+      if (text === null) return { text: 'File not found or unreadable: ' + argument }
+      await update($, source, () => ({ type: 'file', path: argument, pinned: true }))
     } else {
       if (argument === 'auto') {
         await update($, source, () => null)
       }
-      await chercherParDefaut($)
+      await findDefaultPlan($)
     }
 
-    await rafraichir($)
-    await $.ui.open({ id: PANE, title: TITRE, focus: true })
+    await refresh($)
+    await $.ui.open({ id: PANE, title: TITLE, focus: true })
 
-    return { text: 'Panneau du plan ouvert.' }
+    return { text: 'Plan panel opened.' }
   })
 
-  // Ce que Claude touche (outil appelé, message de l'utilisateur) désigne la phase ou la tâche en cours.
+  // What Claude touches (tool called, user message) points to the current phase or task.
   on('tool.call', async ($, e, next) => {
-    await noterActivite($, indicesDeLAppel(e))
+    await noteActivity($, callHints(e))
     return next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await noterActivite($, e.text)
+    await noteActivity($, e.text)
     return next(e)
   })
 
-  // Un fichier .md contenant des cases à cocher, écrit pendant la session, devient le plan.
-  for (const outil of OUTILS_ECRITURE) {
-    on('tool.call', { tool: outil }, async ($, e, next) => {
-      const resultat = await next(e)
-      const chemin = (e as unknown as { file_path?: string }).file_path
+  // A .md file with checkboxes, written during the session, becomes the plan.
+  for (const tool of WRITE_TOOLS) {
+    on('tool.call', { tool }, async ($, e, next) => {
+      const result = await next(e)
+      const path = (e as unknown as { file_path?: string }).file_path
 
-      if (chemin && /\.md$/i.test(chemin) && !(await estEpingle($))) {
-        const texte = await lireFichier($, chemin)
-        if (texte !== null && aPlusieursCases(texte)) {
-          await update($, source, () => ({ type: 'fichier', chemin, epingle: false }))
-          await rafraichir($)
+      if (path && /\.md$/i.test(path) && !(await isPinned($))) {
+        const text = await readFile($, path)
+        if (text !== null && isPlan(text)) {
+          await update($, source, () => ({ type: 'file', path, pinned: false }))
+          await refresh($)
         }
       }
 
-      return resultat
+      return result
     })
   }
 
-  // Une liste de cases à cocher dans la réponse de l'assistant devient le plan.
+  // A checkbox list in the assistant's reply becomes the plan.
   on('turn.complete', async ($, e, next) => {
-    await update($, activite, () => null)
-    const reponse = (e as unknown as { answer?: string }).answer ?? ''
-    if (aPlusieursCases(reponse) && !(await estEpingle($))) {
-      await update($, source, () => ({ type: 'message', texte: reponse }))
-      await rafraichir($)
+    await update($, activity, () => null)
+    const reply = (e as unknown as { answer?: string }).answer ?? ''
+    if (isPlan(reply) && !(await isPinned($))) {
+      await update($, source, () => ({ type: 'message', text: reply }))
+      await refresh($)
     }
 
     return next(e)
@@ -180,38 +176,38 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Client } = $.ui.resolve(e)
-    const etat = await read($, snapshot)
-    const courante = await read($, activite)
-    const largeur = Math.max(20, e.props?.bodyColumns ?? 40)
-    const lignes = Math.max(10, (e.props?.scroll?.bodyRows ?? e.viewport?.rows ?? 30) - LIGNES_ENTETE)
+    const state = await read($, snapshot)
+    const current = await read($, activity)
+    const width = Math.max(20, e.props?.bodyColumns ?? 40)
+    const rows = Math.max(10, (e.props?.scroll?.bodyRows ?? e.viewport?.rows ?? 30) - HEADER_ROWS)
 
-    if (!etat) {
+    if (!state) {
       return (
         <Box flexDirection="column">
-          <Text bold>Aucun plan détecté</Text>
-          <Text dimColor>Écrivez un plan (fichier .md avec des cases à cocher)</Text>
-          <Text dimColor>ou tapez /plan-panel chemin/du/plan.md</Text>
+          <Text bold>No plan detected</Text>
+          <Text dimColor>Write a plan (.md file with checkboxes)</Text>
+          <Text dimColor>or type /plan-panel path/to/plan.md</Text>
         </Box>
       )
     }
-    if (etat.erreur) return <Text color="red">{etat.erreur}</Text>
+    if (state.error) return <Text color="red">{state.error}</Text>
 
-    const fait = etat.phases.reduce((n, p) => n + p.fait, 0)
-    const total = etat.phases.reduce((n, p) => n + p.total, 0)
-    const donnees: ListeProps = { phases: etat.phases, activite: courante, lignes }
+    const done = state.phases.reduce((n, p) => n + p.done, 0)
+    const total = state.phases.reduce((n, p) => n + p.total, 0)
+    const data: ListProps = { phases: state.phases, activity: current, rows }
 
     return (
       <Box flexDirection="column">
-        <Text dimColor>Source : {tronquer(etat.origine, largeur - 10)}</Text>
-        <Text bold>Avancement global</Text>
+        <Text dimColor>Source: {truncate(state.origin, width - 10)}</Text>
+        <Text bold>Overall progress</Text>
         <Text color="green">
-          {barre(fait, total, Math.min(30, largeur - 12))} {pourcentage(fait, total)} %
+          {bar(done, total, Math.min(30, width - 12))} {percentage(done, total)}%
         </Text>
         <Text dimColor>
-          {fait} / {total} tâches
+          {done} / {total} tasks
         </Text>
         <Text> </Text>
-        <Client key="plan" module="./liste.tsx" props={donnees} width="100%" height={lignes} autoFocus />
+        <Client key="plan" module="./list.tsx" props={data} width="100%" height={rows} autoFocus />
       </Box>
     )
   })
