@@ -1,11 +1,18 @@
 {
   "name": "pascal512-mods",
-  "owner": { "name": "Pascal512" },
+  "owner": {
+    "name": "Pascal512"
+  },
   "plugins": [
     {
       "name": "plan-panel",
       "source": "./plan-panel",
       "description": "Panneau latéral dynamique qui affiche l'avancement d'un plan en cases à cocher."
+    },
+    {
+      "name": "needs-your-input",
+      "source": "./needs-your-input",
+      "description": "Highlights in yellow what Claude needs from you."
     }
   ]
 }

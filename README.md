@@ -7,6 +7,7 @@ Collection de mods pour Claude Code. Chaque mod vit dans son propre dossier à l
 | Mod | Description |
 | --- | --- |
 | [`plan-panel`](plan-panel/) | Panneau latéral dynamique qui affiche l'avancement d'un plan en cases à cocher (`- [ ]` / `- [x]`). |
+| [`needs-your-input`](needs-your-input/) | Affiche en jaune ce que Claude attend de vous à la fin d'une réponse. |
 
 ## Installation
 
@@ -41,6 +42,22 @@ Le plan est détecté ainsi :
 - à défaut, un fichier par défaut du dossier du projet (`PLAN_DEVELOPPEMENT.md`, `PLAN.md`, `plan.md`, `TODO.md`).
 
 Le panneau affiche la barre globale, une ligne par groupe (titre Markdown) et les tâches restantes du groupe en cours. Le fichier est relu toutes les 3 secondes.
+
+## needs-your-input
+
+Installation :
+
+```
+/plugin install needs-your-input --marketplace Pascal512/mods
+```
+
+Le mod colore tout ce qui suit une ligne « 🟡 À vous ». Pour que Claude écrive cette ligne, ajouter la règle suivante à `~/.claude/CLAUDE.md` :
+
+```markdown
+À la fin d'une tâche, si tu attends quelque chose de moi (commande, question, décision, confirmation),
+regroupe tout à la toute fin, sous une ligne contenant exactement **🟡 À vous**.
+S'il n'y a rien à me demander, n'écris pas cette section.
+```
 
 ## Ajouter un mod
 
